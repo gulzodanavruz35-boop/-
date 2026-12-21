@@ -57,11 +57,11 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
-          if (-not (Test-Path "output/TextRework-AI-7.0-Setup.exe")) { throw "Installer missing" }
+          if (-not (Test-Path "output/TextRework-AI-7.1-Setup.exe")) { throw "Installer missing" }
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: TextRework-AI-Windows-Setup
-          path: output/TextRework-AI-7.0-Setup.exe
+          path: output/TextRework-AI-7.1-Setup.exe
           if-no-files-found: error
           retention-days: 30
