@@ -129,13 +129,82 @@ def secret_save(data:dict):
 def local_models():
     try:
         with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=3) as res:obj=json.load(res)
-        return {"models":[x.get("name","") for x in obj.get("models",[])]}
-    except Exception:return {"models":[]}
+        return {"available":True,"models":[x.get("name","") for x in obj.get("models",[])]}
+    except Exception:return {"available":False,"models":[],"message":"Локальная модель ещё не установлена. Нажмите «Установить локальный ИИ»."}
+
+
+# Local model installer is explicitly initiated by the user in the settings panel.
+# It is never triggered automatically on startup or during text editing.
+import threading, subprocess, shutil, time
+_LOCAL_SETUP={"state":"idle","message":"Локальная модель не установлена","progress":0}
+_LOCAL_LOCK=threading.Lock()
+def _find_ollama():
+    paths=[
+        shutil.which("ollama"),
+        str(pathlib.Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Ollama"/"ollama.exe"),
+        str(pathlib.Path(os.environ.get("PROGRAMFILES",""))/"Ollama"/"ollama.exe")
+    ]
+    return next((p for p in paths if p and pathlib.Path(p).exists()),None)
+
+def _set_local(state,message,progress=0):
+    with _LOCAL_LOCK:
+        _LOCAL_SETUP.update({"state":state,"message":message,"progress":progress})
+
+def _install_local():
+    try:
+        ollama=_find_ollama()
+        if not ollama:
+            _set_local("installing","Устанавливается Ollama. Windows может запросить разрешение.",5)
+            winget=shutil.which("winget")
+            if not winget:
+                raise RuntimeError("Не удалось найти winget. Обновите App Installer через Microsoft Store.")
+            args=[winget,"install","--id","Ollama.Ollama","--exact","--silent","--accept-package-agreements","--accept-source-agreements","--disable-interactivity"]
+            completed=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=900,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),check=False)
+            ollama=_find_ollama()
+            if not ollama:
+                raise RuntimeError("Ollama не установилась автоматически. Код: "+str(completed.returncode))
+        _set_local("downloading","Загружается локальная модель qwen2.5:3b (около 2 ГБ).",25)
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=3):pass
+        except Exception:
+            subprocess.Popen([ollama,"serve"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            for _ in range(30):
+                time.sleep(1)
+                try:
+                    with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2):break
+                except Exception:pass
+        pull=subprocess.Popen([ollama,"pull","qwen2.5:3b"],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                              text=True,errors="replace",creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        for line in iter(pull.stdout.readline,""):
+            if not line:break
+            _set_local("downloading","Загрузка модели: "+line.strip()[:140],45)
+        code=pull.wait(timeout=900)
+        if code!=0:raise RuntimeError("Не удалось загрузить модель (код "+str(code)+").")
+        _set_local("ready","Локальная модель готова. Выберите qwen2.5:3b и нажмите Перефразировать.",100)
+    except Exception as exc:
+        _set_local("failed","Ошибка установки: "+str(exc)[:300],0)
+
+@app.get("/api/local-setup")
+def local_setup_status():
+    with _LOCAL_LOCK:return dict(_LOCAL_SETUP)
+
+@app.post("/api/local-setup")
+def local_setup_start(x_textrework_confirm:str|None=Header(default=None)):
+    if x_textrework_confirm!="yes":error("Требуется подтверждение установки",403)
+    with _LOCAL_LOCK:
+        if _LOCAL_SETUP["state"] in ("installing","downloading"):
+            return dict(_LOCAL_SETUP)
+        _LOCAL_SETUP.update({"state":"installing","message":"Подготовка локальной нейросети…","progress":1})
+    threading.Thread(target=_install_local,daemon=True).start()
+    return {"state":"installing","message":"Установка запущена","progress":1}
 
 @app.post("/api/rewrite-local-deep")
 def ollama(r:Req):
     model=r.ollama_model.strip()
-    if not model:error("Выберите установленную модель Ollama.")
+    if not model:
+        installed=local_models().get("models",[])
+        if installed:model=installed[0]
+        else:error("Локальная модель не установлена. Откройте настройки и нажмите «Установить локальный ИИ».")
     data=json_request("http://127.0.0.1:11434/api/chat",{
         "model":model,"stream":False,"format":"json",
         "messages":[{"role":"system","content":instructions(r)},
