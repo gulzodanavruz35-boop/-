@@ -7,7 +7,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -367,4 +367,6 @@ if __name__ == "__main__":
     app.setApplicationName(APP_NAME)
     window = Main()
     window.show()
+    if os.environ.get("TEXTREWORK_SMOKE_TEST") == "1":
+        QTimer.singleShot(900, app.quit)
     sys.exit(app.exec())
