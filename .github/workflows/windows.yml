@@ -23,11 +23,11 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
         shell: bash
       - name: Check syntax
-        run: python -m py_compile main.py
+        run: python -m py_compile desktop.py desktop_api.py
       - name: Build executable
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name TextReworkAI --collect-all keyring main.py
+          python -m PyInstaller --noconfirm --clean --windowed --onedir --name TextReworkAI --collect-all keyring --collect-all PySide6.QtWebEngineCore --collect-all PySide6.QtWebEngineWidgets --add-data "static;static" desktop.py
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
           if (-not (Test-Path "dist/TextReworkAI/TextReworkAI.exe")) { throw "Missing application executable" }
       - name: Smoke-test native window without browser
@@ -57,11 +57,11 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
-          if (-not (Test-Path "output/TextRework-AI-6.4-Setup.exe")) { throw "Installer missing" }
+          if (-not (Test-Path "output/TextRework-AI-7.0-Setup.exe")) { throw "Installer missing" }
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: TextRework-AI-Windows-Setup
-          path: output/TextRework-AI-6.4-Setup.exe
+          path: output/TextRework-AI-7.0-Setup.exe
           if-no-files-found: error
           retention-days: 30
