@@ -1,6 +1,6 @@
 """Local API for TextRework v5 desktop user interface."""
 from __future__ import annotations
-import io, os, json, re, urllib.request, urllib.error, pathlib, html
+import io, os, json, re, urllib.request, urllib.error, urllib.parse, pathlib, html, keyring
 from collections import Counter
 from fastapi import FastAPI, HTTPException, UploadFile, File, Header, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -50,8 +50,8 @@ class Req(BaseModel):
     format_instructions:str=""
 
 def check(r,t):
-    num=lambda s:sorted(re.findall(r"(?<!\\w)\\d+(?:[.,]\\d+)*",s))
-    refs=re.findall(r"\\[\\d+(?:[,;\\s–-]+\\d+)*\\]",r.source)
+    num=lambda s:sorted(re.findall(r"(?<!\w)\d+(?:[.,]\d+)*",s))
+    refs=re.findall(r"\[\d+(?:[,;\s–-]+\d+)*\]",r.source)
     return {"numbers_preserved":num(r.source)==num(t),"references_preserved":all(x in t for x in refs),"locked_preserved":all(x in t for x in r.locked)}
 
 def instructions(r):
@@ -64,19 +64,19 @@ def instructions(r):
       "analyze":"Выдели стилистические недостатки, повторы, проблемы логики. Не переписывай без запроса."}
     sty={"academic":"Естественный русский научный стиль.","clear":"Ясный живой литературный русский.","business":"Точный деловой стиль.","literary":"Нейтральный выразительный стиль."}
     p="Ты — внимательный научный редактор. Не придумывай результаты исследования, источники, статистику. Сохрани числа, цитирования, терминологию и факты. "+modes.get(r.mode,modes["paraphrase"])+" "+sty.get(r.style,sty["academic"])
-    p+="\\nВерни JSON объект с ключом variants: массив из "+str(max(1,min(3,r.count)))+" разных текстовых вариантов. Никаких пояснений вне JSON."
-    if r.preserve_terms: p+="\\nСохраняй отраслевые термины."
-    if r.remove_cliches:p+="\\nИзбегай клише."
-    if r.vary_structure:p+="\\nРазнообразь структуру предложений."
-    if r.locked:p+="\\nОбязательно дословно сохрани: "+", ".join(r.locked[:20])
-    if r.feedback:p+="\\nЗамечания автора: "+r.feedback[:1000]
-    if r.style_reference:p+="\\nОбразец авторского стиля (не копируй): "+r.style_reference[:6000]
-    if r.format_instructions:p+="\\nДополнительные правила: "+r.format_instructions[:6000]
+    p+="\nВерни JSON объект с ключом variants: массив из "+str(max(1,min(3,r.count)))+" разных текстовых вариантов. Никаких пояснений вне JSON."
+    if r.preserve_terms: p+="\nСохраняй отраслевые термины."
+    if r.remove_cliches:p+="\nИзбегай клише."
+    if r.vary_structure:p+="\nРазнообразь структуру предложений."
+    if r.locked:p+="\nОбязательно дословно сохрани: "+", ".join(r.locked[:20])
+    if r.feedback:p+="\nЗамечания автора: "+r.feedback[:1000]
+    if r.style_reference:p+="\nОбразец авторского стиля (не копируй): "+r.style_reference[:6000]
+    if r.format_instructions:p+="\nДополнительные правила: "+r.format_instructions[:6000]
     return p
 
 def parse_variants(raw,count):
     if raw.startswith("```"):
-        raw=re.sub(r"^```(?:json)?\\s*|\\s*```$","",raw).strip()
+        raw=re.sub(r"^```(?:json)?\s*|\s*```$","",raw).strip()
     try:
         obj=json.loads(raw)
         variants=obj.get("variants",[]) if isinstance(obj,dict) else []
@@ -108,6 +108,22 @@ def ai_rewrite(r:Req,x_openai_key:str|None=Header(default=None)):
     except Exception:error("Нейросеть не вернула текст.",502)
     variants=parse_variants(raw,count)
     return {"variants":variants,"checks":[check(r,t) for t in variants],"engine":"ai","model":r.model}
+
+@app.get("/api/secret")
+def secret():
+    try:return {"key":keyring.get_password("TextRework AI","openai") or ""}
+    except Exception:return {"key":""}
+
+@app.post("/api/secret")
+def secret_save(data:dict):
+    key=str(data.get("key","")).strip()
+    try:
+        if key:keyring.set_password("TextRework AI","openai",key)
+        else:
+            try:keyring.delete_password("TextRework AI","openai")
+            except Exception:pass
+    except Exception as exc:error("Не удалось сохранить ключ: "+str(exc))
+    return {"ok":True}
 
 @app.get("/api/local-models")
 def local_models():
@@ -151,13 +167,13 @@ async def import_docx(file:UploadFile=File(...)):
     data=await file.read()
     if len(data)>25_000_000:error("Файл слишком большой.")
     doc=Document(io.BytesIO(data))
-    return {"text":"\\n\\n".join(p.text for p in doc.paragraphs if p.text.strip()),"filename":file.filename}
+    return {"text":"\n\n".join(p.text for p in doc.paragraphs if p.text.strip()),"filename":file.filename}
 
 @app.post("/api/import-pdf")
 async def import_pdf(file:UploadFile=File(...)):
     data=await file.read()
     if len(data)>25_000_000:error("Файл слишком большой.")
-    try:reader=PdfReader(io.BytesIO(data));txt="\\n\\n".join((p.extract_text() or "") for p in reader.pages)
+    try:reader=PdfReader(io.BytesIO(data));txt="\n\n".join((p.extract_text() or "") for p in reader.pages)
     except Exception as exc:error("Не удалось прочитать PDF: "+str(exc))
     if not txt.strip():error("В PDF нет текстового слоя. Для сканов нужен OCR.")
     return {"text":txt,"filename":file.filename}
@@ -194,7 +210,7 @@ def apply_doc_layout(doc,layout):
 def doc_bytes(req):
     doc=Document();apply_doc_layout(doc,req.layout)
     if req.title:doc.add_heading(req.title,0)
-    for p in re.split(r"\\n\\s*\\n",req.text):doc.add_paragraph(p.strip())
+    for p in re.split(r"\n\s*\n",req.text):doc.add_paragraph(p.strip())
     out=io.BytesIO();doc.save(out);out.seek(0);return out
 
 def send_file(data,filename,mime):
@@ -223,8 +239,8 @@ def pdf_bytes(req):
         alignment=TA_JUSTIFY if lay.justify else 0,firstLineIndent=lay.first_line_cm*cm,spaceAfter=9)
     story=[]
     if req.title:story.append(Paragraph(html.escape(req.title),style));story.append(Spacer(1,12))
-    for p in re.split(r"\\n\\s*\\n",req.text):
-        if p.strip():story.append(Paragraph(html.escape(p).replace("\\n","<br/>"),style))
+    for p in re.split(r"\n\s*\n",req.text):
+        if p.strip():story.append(Paragraph(html.escape(p).replace("\n","<br/>"),style))
     if not story:story.append(Paragraph(" ",style))
     doc.build(story);out.seek(0);return out
 
@@ -246,7 +262,7 @@ class TxtHTML(HTMLParser):
     def __init__(self):super().__init__();self.parts=[]
     def handle_data(self,s):self.parts.append(s)
     def handle_starttag(self,t,a):
-        if t=="br":self.parts.append("\\n")
+        if t=="br":self.parts.append("\n")
 def strip_markup(src):
     p=TxtHTML();p.feed(src);return "".join(p.parts)
 
@@ -262,7 +278,7 @@ def article_text(r):
         label=labels.get(block.section,block.section.title())
         if label!=current:parts.append(label);current=label
         parts.append(strip_markup(block.html))
-    return "\\n\\n".join(x for x in parts if x)
+    return "\n\n".join(x for x in parts if x)
 
 @app.post("/api/article-export-docx")
 def article_docx(r:ArticleReq):
