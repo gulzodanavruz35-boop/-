@@ -21,7 +21,7 @@ def main():
     profile.setCachePath(str(store/"cache"))
     profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
     window=QMainWindow()
-    window.setWindowTitle("TextRework AI — Научный редактор 7.0")
+    window.setWindowTitle("TextRework AI — Научный редактор 7.1")
     window.resize(1450,950)
     window.setMinimumSize(900,580)
     view=QWebEngineView(window)
