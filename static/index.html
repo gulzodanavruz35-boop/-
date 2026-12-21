@@ -131,6 +131,7 @@ body.theme-light .article-input,body.theme-light .article-textarea,body.theme-li
 @media(max-width:690px){.compare-grid{grid-template-columns:minmax(0,1fr)!important}.compare-toolbar{gap:9px}.compare-hint{display:none}.compare-height-control input{width:75px}.mode-context{align-items:flex-start;flex-direction:column}.mode-context button{padding:0}.article-word-toolbar{flex-wrap:wrap;gap:6px}.article-word-toolbar>span:first-child{flex-basis:100%}.article-page{padding:1.3cm!important;font-size:12pt!important}}
 body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68627f}body.theme-light .mode-context strong{color:#352559}body.theme-light .compare-tools-title,body.theme-light .compare-height-control,body.theme-light .compare-height-control output{color:#62597e}body.theme-light .compare-layout-tabs{background:#eae3f8}body.theme-light .compare-layout-tabs button{color:#584776}body.theme-light .compare-layout-tabs button.active{color:white}body.theme-light .article-rules-accordion{background:#f1edfb}body.theme-light .article-rules-accordion summary strong{color:#373057}body.theme-light .article-rules-content .article-rule-select{background:#fff;color:#312650}body.theme-light .article-rule-preview{background:#fff;color:#59516f}body.theme-light .article-rules-textarea{background:#fff}body.theme-light .article-editor-add{background:#e9ddff;color:#53407b}
 
+.quick-run{display:flex;align-items:center;gap:12px;padding:10px 16px 4px;flex-wrap:wrap}.quick-run button{border:none;border-radius:12px;padding:12px 18px;cursor:pointer;font-weight:800;color:#fff;background:linear-gradient(110deg,#6d4dff,#a63ef5);box-shadow:0 4px 20px rgba(117,63,220,.25)}.quick-run span{color:#9da6ca;font-size:12px}
 </style>
 </head>
 <body>
@@ -345,7 +346,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
             <div class="panel-title"><span class="head-icon original-icon"><svg><use href="#i-file"/></svg></span><div><h2>Исходный текст</h2><div class="panel-subtitle" id="sourceCount">0 символов</div></div></div>
             <button class="icon-btn subtle" id="clearSource" title="Очистить исходный текст" aria-label="Очистить"><svg><use href="#i-x"/></svg></button>
           </div>
-          <textarea id="sourceText" spellcheck="true" placeholder="Вставьте предложение, абзац или целую статью. Здесь начинается работа над вашим текстом..."></textarea>
+          <textarea id="sourceText" spellcheck="true" placeholder="Вставьте предложение, абзац или целую статью. Enter — перефразировать, Shift+Enter — новая строка."></textarea><div class="quick-run"><button type="button" id="quickGenerate">✨ Перефразировать ↵</button><span>Enter — запуск · Shift+Enter — новая строка</span></div>
           <div class="panel-foot"><div class="bottom-actions">
             <button class="ghost-btn" id="pasteBtn"><svg><use href="#i-copy"/></svg> Вставить</button>
             <button class="icon-btn framed" id="importBtn" title="Импорт PDF, DOCX или TXT" aria-label="Импорт PDF, DOCX или TXT"><svg><use href="#i-upload"/></svg></button>
@@ -534,7 +535,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
   const state = {
     source:SAMPLE, variants:DEMO.map((text,index)=>({id:uid(),text,kind:'demo',createdAt:Date.now()-index*1000})),
     active:0, mode:'paraphrase', style:'academic', depth:65, fromCurrent:false,
-    apiKey:'', model:'gpt-6.1-terra', ollamaModel:readStore('tr-ollama-model',''), engine:readStore('tr-engine','local'), hasEnvKey:false, online:false, busy:false,
+    apiKey:'', model:'gpt-4.1-mini', ollamaModel:readStore('tr-ollama-model',''), engine:readStore('tr-engine','local'), hasEnvKey:false, online:false, busy:false,
     locked:[], favorites:readStore('tr-favorites',[]), projects:readStore('tr-projects',[]),
     styleReference:readStore('tr-style-ref',''),
     settings:{preserveTerms:true,removeCliches:true,varyStructure:true},
@@ -753,7 +754,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
   function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modalBackdrop').hidden=false;document.body.style.overflow='hidden';}
   function closeModal(){$('modalBackdrop').hidden=true;document.body.style.overflow='';}
   async function settingsModal(focusStyle=false){
-    const options=[['gpt-6-luna','GPT-6 Luna · экономный'],['gpt-6.1-terra','GPT-6.1 Terra · универсальный'],['gpt-6.2-sol','GPT-6.2 Sol'],['gpt-6.3-astra','GPT-6.3 Astra']];
+    const options=[['gpt-4.1-mini','GPT-4.1 mini'],['gpt-4.1','GPT-4.1'],['gpt-5-mini','GPT-5 mini'],['gpt-5','GPT-5']];
     openModal('Настройки моделей и авторского стиля',`
       <div class="modal-section-heading">◈ Локальная нейросеть · Ollama</div>
       <p>Ollama должна быть установлена и запущена. Модель хранится на вашем компьютере. Установка: <code>ollama pull qwen3:4b</code></p>
@@ -770,7 +771,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
       <div class="modal-section-heading">▤ Оформление статьи и реферата</div>
       <p>Правила оформления находятся в отдельной панели и не загромождают редактор.</p>
       <button class="modal-button modal-secondary" id="openRulesFromAI" style="margin-top:5px">▤ Добавить правила оформления</button>
-      <div class="modal-section-heading">✍ Авторский стиль</div>
+      <div class="modal-section-heading">⌨ Управление текстом</div><label class="modal-label" for="enterMode">Действие Enter</label><select class="modal-select" id="enterMode"><option value="submit">Enter — перефразировать; Shift+Enter — новая строка</option><option value="newline">Enter — новая строка; Ctrl+Enter — перефразировать</option></select><label class="modal-label"><input type="checkbox" id="autoPaste"> Автоматически перефразировать после вставки текста</label><div class="modal-section-heading">✍ Авторский стиль</div>
       <label class="modal-label" for="styleReferenceInput">Образец авторского стиля (необязательно)</label>
       <textarea class="modal-textarea" id="styleReferenceInput" maxlength="6000" placeholder="Вставьте пример хорошего авторского текста...">${safeHTML(state.styleReference)}</textarea>
       <div class="modal-inline" style="margin-top:9px"><button class="modal-button modal-secondary" id="loadStyleRefBtn" style="margin-top:0">${svg('upload')} Загрузить TXT / DOCX / PDF</button><input id="styleRefFiles" type="file" multiple accept=".txt,.docx,.pdf" hidden></div>
@@ -789,9 +790,10 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
         else{select.innerHTML='<option value="">Нет установленных моделей</option>';hint.textContent=data.message||'Ollama доступна, но модели не скачаны.';}
       }catch{select.innerHTML='<option value="">Сервер недоступен</option>';hint.textContent='Запустите приложение и Ollama, затем нажмите «Обновить».';}
     }
+    $('enterMode').value=localStorage.getItem('tr-enter-mode')||'submit';$('autoPaste').checked=localStorage.getItem('tr-auto-paste')==='true';
     $('refreshModelsBtn').onclick=refreshModels;
     $('openRulesFromAI').onclick=()=>{closeModal();openDocumentPanel('rules');};
-    $('saveSettingsBtn').onclick=()=>{state.apiKey=$('apiKeyInput').value.trim();state.model=$('modelInput').value;state.ollamaModel=$('ollamaModelInput').value;localStorage.setItem('tr-ollama-model',JSON.stringify(state.ollamaModel));state.styleReference=$('styleReferenceInput').value.slice(0,6000);localStorage.setItem('tr-style-ref',JSON.stringify(state.styleReference));updateConnection();closeModal();toast('Настройки сохранены.');};
+    $('saveSettingsBtn').onclick=async()=>{localStorage.setItem('tr-enter-mode',$('enterMode').value);localStorage.setItem('tr-auto-paste',String($('autoPaste').checked));state.apiKey=$('apiKeyInput').value.trim();try{const kr=await fetch('/api/secret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:state.apiKey})});if(!kr.ok)throw Error('Сохранение ключа недоступно');}catch(e){toast('Не удалось сохранить ключ API: '+e.message,true);}state.model=$('modelInput').value;state.ollamaModel=$('ollamaModelInput').value;localStorage.setItem('tr-ollama-model',JSON.stringify(state.ollamaModel));state.styleReference=$('styleReferenceInput').value.slice(0,6000);localStorage.setItem('tr-style-ref',JSON.stringify(state.styleReference));updateConnection();closeModal();toast('Настройки сохранены.');};
     $('loadStyleRefBtn').onclick=()=>$('styleRefFiles').click();
     $('styleRefFiles').onchange=async e=>{
       const selected=Array.from(e.target.files).slice(0,5);let added=0;
@@ -1357,6 +1359,9 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
     $('styleSelect').addEventListener('change',e=>state.style=e.target.value);
     for(const [id,key] of [['preserveTerms','preserveTerms'],['removeCliches','removeCliches'],['varyStructure','varyStructure']])$(id).onchange=e=>state.settings[key]=e.target.checked;
     $('fromOriginal').onclick=()=>{state.fromCurrent=false;render();};$('fromCurrent').onclick=()=>{state.fromCurrent=true;render();};
+    $('quickGenerate').onclick=()=>generate();
+    $('sourceText').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;const behavior=localStorage.getItem('tr-enter-mode')||'submit';if((behavior==='submit'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey)||(behavior==='newline'&&e.ctrlKey)){e.preventDefault();generate();}});
+    $('sourceText').addEventListener('paste',()=>{if(localStorage.getItem('tr-auto-paste')==='true')setTimeout(()=>{if(!state.busy)generate();},200);});
     $('generateBtn').onclick=()=>generate();$('moreBtn').onclick=()=>generate('paraphrase');$('newVariantTab').onclick=()=>generate('paraphrase');
     document.querySelectorAll('.nav-item[data-mode]').forEach(b=>b.onclick=()=>updateMode(b.dataset.mode));
     document.querySelectorAll('.tool-item[data-action]').forEach(b=>b.onclick=()=>generate(b.dataset.action));
@@ -1399,6 +1404,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(state.mode==='article'){articleSave();toast('Черновик статьи сохраняется автоматически.');}else saveProjectModal();}
     });
   }
+  async function loadSecret(){try{const r=await fetch('/api/secret');if(r.ok){const k=await r.json();state.apiKey=k.key||'';updateConnection();}}catch(e){}}
   function init(){
     // Restore workspace, but never restore/persist API keys.
     const stored=readStore('tr-work',null);
@@ -1406,7 +1412,7 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
       state.source=stored.source;state.variants=stored.variants;state.active=Math.max(0,Math.min(stored.active||0,state.variants.length-1));state.mode=MODES[stored.mode]?stored.mode:'paraphrase';state.style=stored.style||'academic';state.depth=stored.depth??65;state.fromCurrent=!!stored.fromCurrent;
     }
     if(!ENGINE_LABELS[state.engine])state.engine='local';
-    bind();$('formatDot').hidden=!state.docInstructions.trim();setEngine(state.engine);setTheme(state.theme);$('styleSelect').value=state.style;$('depthRange').value=state.depth;$('depthValue').textContent=state.depth+'%';updateMode(state.mode);render();status();
+    bind();$('formatDot').hidden=!state.docInstructions.trim();setEngine(state.engine);setTheme(state.theme);$('styleSelect').value=state.style;$('depthRange').value=state.depth;$('depthValue').textContent=state.depth+'%';updateMode(state.mode);render();status();loadSecret();
   }
   init();
 })();
