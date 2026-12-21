@@ -1,15 +1,15 @@
 #define AppName "TextRework AI"
-#define AppVersion "6.4.0"
+#define AppVersion "7.0.0"
 #define AppExe "TextReworkAI.exe"
 
 [Setup]
-AppId={{A8C90BF1-5F21-4DC2-B7B8-99B64C3362E5}
+AppId={{8F958F47-FB4C-4795-B142-ED8A124FA580}
 AppName={#AppName}
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\TextRework AI Desktop 6.4
+DefaultDirName={localappdata}\Programs\TextRework AI Desktop 7.0
 DefaultGroupName=TextRework AI Desktop
 OutputDir=output
-OutputBaseFilename=TextRework-AI-6.4-Setup
+OutputBaseFilename=TextRework-AI-7.0-Setup
 PrivilegesRequired=lowest
 Compression=lzma2
 SolidCompression=yes
@@ -26,8 +26,8 @@ Source: "dist\TextReworkAI\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки"; Flags: checkedonce
 
 [Icons]
-Name: "{autoprograms}\TextRework AI 6.4"; Filename: "{app}\{#AppExe}"
-Name: "{autodesktop}\TextRework AI 6.4"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\TextRework AI 7.0"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\TextRework AI 7.0"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Запустить TextRework AI"; Flags: postinstall nowait skipifsilent
