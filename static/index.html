@@ -1418,5 +1418,82 @@ body.theme-light .mode-context{background:#faf8ff;border-color:#cab7e9;color:#68
 })();
 
 </script>
+
+<script id="desktop-enhancements">
+(() => {
+  const $=id=>document.getElementById(id);
+  const css=document.createElement('style');
+  css.textContent=`
+  #desktopQuickActions{display:flex;flex-wrap:wrap;gap:10px;padding:12px 15px;background:rgba(90,76,175,.08);border-top:1px solid rgba(200,200,255,.12);}
+  #desktopQuickActions button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:#7541e8;color:white;font-weight:700;}
+  #desktopQuickActions label{display:flex;align-items:center;gap:7px;font-size:12px;color:#bcbcd5;}
+  #localInstallUI{margin:12px 0;padding:12px;border:1px solid #6752aa;border-radius:10px;}
+  #localInstallUI button{border:0;border-radius:8px;background:#7250dc;color:white;padding:10px 15px;cursor:pointer;}
+  #localSetupStatus{display:block;font-size:12px;margin-top:8px;white-space:pre-wrap;}
+  `;
+  document.head.appendChild(css);
+  const source=$('sourceText');
+  if(source){
+    const row=document.createElement('div');row.id='desktopQuickActions';
+    row.innerHTML='<button id="quickRewrite" type="button">✦ Перефразировать</button><label><input id="desktopEnterNewline" type="checkbox"> Enter — новая строка (Ctrl+Enter запускает)</label><label><input id="desktopAutoPaste" type="checkbox"> После вставки запускать автоматически</label>';
+    source.parentElement.appendChild(row);
+    const newline=$('desktopEnterNewline');
+    const auto=$('desktopAutoPaste');
+    newline.checked=localStorage.getItem('tr-enter-newline')==='1';
+    auto.checked=localStorage.getItem('tr-auto-paste')==='1';
+    newline.onchange=()=>localStorage.setItem('tr-enter-newline',newline.checked?'1':'0');
+    auto.onchange=()=>localStorage.setItem('tr-auto-paste',auto.checked?'1':'0');
+    $('quickRewrite').onclick=()=>$('generateBtn')?.click();
+    source.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||event.isComposing)return;
+      if(event.shiftKey)return;
+      if(newline.checked && !event.ctrlKey)return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if($('generateBtn')&&!$('generateBtn').disabled)$('generateBtn').click();
+    },true);
+    source.addEventListener('paste',()=>{
+      if(auto.checked)setTimeout(()=>{if($('generateBtn')&&!$('generateBtn').disabled)$('generateBtn').click();},400);
+    });
+    $('pasteBtn')?.addEventListener('click',()=>{
+      if(auto.checked)setTimeout(()=>{if($('generateBtn')&&!$('generateBtn').disabled)$('generateBtn').click();},550);
+    });
+  }
+  let poller;
+  const progress=async()=>{
+    try{
+      const res=await fetch('/api/local-setup');
+      const state=await res.json();
+      const out=$('localSetupStatus');
+      if(out)out.textContent=state.message||'';
+      if(state.state==='ready'){
+        clearInterval(poller);poller=null;
+        $('refreshModelsBtn')?.click();
+      }
+      if(state.state==='failed'){clearInterval(poller);poller=null;}
+    }catch(e){}
+  };
+  const observer=new MutationObserver(()=>{
+    const btn=$('refreshModelsBtn');
+    if(!btn||$('localInstallUI'))return;
+    const box=document.createElement('div');box.id='localInstallUI';
+    box.innerHTML='<strong>Локальная нейросеть для полноценного перефразирования</strong><p>При первой настройке с разрешения пользователя загрузятся Ollama и модель qwen2.5:3b (около 2 ГБ). После загрузки интернет для генерации не нужен.</p><button type="button" id="localInstallBtn">Установить локальный ИИ</button><span id="localSetupStatus"></span>';
+    btn.parentNode.insertBefore(box,btn.nextSibling);
+    $('localInstallBtn').onclick=async()=>{
+      if(!confirm('Скачать и установить Ollama и модель qwen2.5:3b? Для первоначальной настройки нужен интернет и около 3 ГБ свободного места.'))return;
+      $('localInstallBtn').disabled=true;
+      try{
+        const r=await fetch('/api/local-setup',{method:'POST',headers:{'X-TextRework-Confirm':'yes'}});
+        if(!r.ok)throw new Error('Не удалось запустить установку');
+        await progress();
+        if(!poller)poller=setInterval(progress,2000);
+      }catch(e){$('localSetupStatus').textContent=e.message;}
+      finally{$('localInstallBtn').disabled=false;}
+    };
+    progress();
+  });
+  observer.observe(document.body,{subtree:true,childList:true});
+})();
+</script>
 </body>
 </html>
