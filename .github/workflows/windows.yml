@@ -30,6 +30,13 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --onedir --name TextReworkAI --collect-all keyring main.py
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
           if (-not (Test-Path "dist/TextReworkAI/TextReworkAI.exe")) { throw "Missing application executable" }
+      - name: Smoke-test native window without browser
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $env:TEXTREWORK_SMOKE_TEST = "1"
+          $app = Start-Process -FilePath (Resolve-Path "dist/TextReworkAI/TextReworkAI.exe") -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Native app smoke test failed: exit $($app.ExitCode)" }
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -50,11 +57,11 @@ jobs:
           if (-not $iscc) { throw "ISCC.exe not found" }
           & $iscc installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed" }
-          if (-not (Test-Path "output/TextRework-AI-Setup.exe")) { throw "Installer missing" }
+          if (-not (Test-Path "output/TextRework-AI-6.4-Setup.exe")) { throw "Installer missing" }
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
           name: TextRework-AI-Windows-Setup
-          path: output/TextRework-AI-Setup.exe
+          path: output/TextRework-AI-6.4-Setup.exe
           if-no-files-found: error
           retention-days: 30
